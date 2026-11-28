@@ -26,11 +26,12 @@
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Film, User, Lock } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 
+const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const formRef = ref(null)
@@ -50,7 +51,11 @@ async function handleLogin() {
     ElMessage.success({
       message: '登录成功，正在跳转...',
       duration: 2000,
-      onClose: () => router.push('/')
+      onClose: () => {
+        // 回跳到被登录过期踢出前的页面；仅接受站内相对路径（防开放重定向）
+        const redirect = route.query.redirect
+        router.push(typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/')
+      }
     })
   } catch (e) {
     console.error('登录失败:', e) // 错误提示已由 request.js 拦截器统一弹出

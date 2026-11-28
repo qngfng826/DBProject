@@ -34,6 +34,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String token = request.getHeader("Authorization");
 
         if (token != null && token.startsWith("Bearer ")) {
+            boolean valid = false;
             try {
                 token = token.substring(7);
                 if (jwtUtil.validateToken(token)) {
@@ -61,9 +62,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             new UsernamePasswordAuthenticationToken(
                                     userId, null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(authentication);
+                    valid = true;
                 }
             } catch (Exception ignored) {
-                // token 无效或过期：不设置认证信息，由 AuthenticationEntryPoint 返回 401
+                // token 无效或过期：落到下方统一 401
+            }
+
+            // 携带了失效/非法 token 的请求不再静默放行：即便命中 permitAll 的公开接口
+            // 也返回 401，强制前端重新登录（2026-11-28 修复"登录过期后浏览类页面
+            // 永无 401 信号、不触发重新登录"的问题）。游客不带 token，不受影响。
+            // 登录/注册接口豁免，避免过期 token 妨碍重新登录本身。
+            if (!valid) {
+                String uri = request.getRequestURI();
+                boolean authFreePath = "/api/login".equals(uri) || "/api/register".equals(uri);
+                if (!authFreePath) {
+                    response.setStatus(401);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"code\":401, \"message\":\"未登录或登录失效\"}");
+                    return;
+                }
             }
         }
 

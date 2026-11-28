@@ -153,6 +153,7 @@ docker compose up -d --build
 
 - 密码 BCrypt 存储，接口响应不返回密码字段（Jackson `WRITE_ONLY`）
 - JWT HS256 + 24h 过期；签名密钥仅通过环境变量注入，源码不含任何默认密钥
+- 失效 / 过期 token 全端点 401（含公开 GET，游客不带 token 不受影响）；前端登录态自带过期校验（守卫 + 请求拦截器前置拦截），过期即登出并携带 redirect 回跳
 - 管理端接口服务端强制校验（`@AuthRequired(admin=true)`），不依赖前端隐藏菜单
 - 评分 / 评论写操作属主校验：仅本人可修改 / 删除
 - CORS 白名单：仅生产域名与本地端口

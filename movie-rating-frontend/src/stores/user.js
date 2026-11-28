@@ -1,6 +1,22 @@
 import { defineStore } from 'pinia'
 import request, { clearCache } from '@/api/request'
 
+// 解析 JWT payload 段的过期时间（exp 秒 → 毫秒）；解析失败返回 null。
+// 前端仅用 exp 做登录态的 UX 校验（不验签），安全性由后端验签保证
+function parseTokenExp(token) {
+  if (!token) return null
+  try {
+    const payload = token.split('.')[1]
+    if (!payload) return null
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
+    const claims = JSON.parse(atob(padded))
+    return typeof claims.exp === 'number' ? claims.exp * 1000 : null
+  } catch (e) {
+    return null
+  }
+}
+
 // state 初始化时同步恢复 localStorage 里的用户信息：
 // 路由守卫先于 App.vue 的 onMounted 执行，若在这里不恢复，硬刷新 /admin 会被误判非管理员踢回首页
 function restoreUserInfo() {
@@ -19,7 +35,17 @@ export const useUserStore = defineStore('user', {
   }),
 
   getters: {
-    isLogin: (state) => !!state.token,
+    // 登录态 = 有 token 且未过期。过期判断直接从 token 现算（自包含 exp），
+    // 修复"token 过期后导航栏仍显示已登录、页面无任何过期感知"的问题
+    isLogin(state) {
+      return !!state.token && !this.isTokenExpired
+    },
+    // token 缺失 / exp 已过 / payload 解析失败，一律视为已过期
+    isTokenExpired(state) {
+      if (!state.token) return true
+      const exp = parseTokenExp(state.token)
+      return exp === null || exp <= Date.now()
+    },
     isAdmin: (state) => state.userInfo?.username === 'admin' || state.userInfo?.role === 'admin'
     // 检查用户名或角色是否为 admin
   },

@@ -42,6 +42,31 @@ class AuthChainTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("过期 token 打公开 GET 接口 → 401（失效凭证不再静默放行，强制重新登录）")
+    void expiredTokenOnPublicEndpointReturns401() throws Exception {
+        String expired = JWT.create()
+                .withClaim("userId", userId)
+                .withClaim("username", "testuser")
+                .withClaim("role", "user")
+                .withExpiresAt(new Date(System.currentTimeMillis() - 60_000))
+                .sign(Algorithm.HMAC256(TEST_SECRET));
+
+        mockMvc.perform(get("/api/movie/list")
+                        .header("Authorization", bearer(expired)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
+    }
+
+    @Test
+    @DisplayName("非法 token 打公开 GET 接口 → 401")
+    void invalidTokenOnPublicEndpointReturns401() throws Exception {
+        mockMvc.perform(get("/api/movie/list")
+                        .header("Authorization", "Bearer not-a-valid-jwt"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
+    }
+
+    @Test
     @DisplayName("管理员接口无 token → 401")
     void adminEndpointWithoutTokenReturns401() throws Exception {
         mockMvc.perform(get("/api/user/list"))
