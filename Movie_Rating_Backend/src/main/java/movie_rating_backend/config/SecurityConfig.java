@@ -36,6 +36,8 @@ public class SecurityConfig {
             .and()
             .authorizeHttpRequests(authz -> authz
                 .antMatchers("/api/login", "/api/register").permitAll()
+                // 健康检查：不限方法（监控服务的 GET/HEAD 探测都要放行），无业务数据
+                .antMatchers("/api/health").permitAll()
                 // 2026-11-21 收紧：permitAll 一律限定 HttpMethod.GET——
                 // 此前 path-only 通配把 POST/PUT/DELETE 也匿名放行，写操作仅剩拦截器单层防护；
                 // 现在全部写操作与用户私有读接口落入 authenticated()，与拦截器 @AuthRequired 构成双层防护
