@@ -15,6 +15,28 @@ export function clearCache() {
 // 401 正在跳转登录页的标记（防并发重复跳转）
 let redirectingToLogin = false
 
+// 冷启动自动重试：Render 免费实例唤醒期间，首个请求通常超时或 502/503/504。
+// GET（幂等）按退避间隔自动重试，总覆盖约 60s 冷启动窗口；写操作永不重试。
+const RETRY_DELAYS = [4000, 8000, 16000]
+const RETRY_GATEWAY_STATUS = [502, 503, 504]
+let wakingTipShown = false
+
+function isRetryableGet(error) {
+  const cfg = error.config
+  if (!cfg || (cfg.method || '').toLowerCase() !== 'get') return false
+  if ((cfg._retryCount || 0) >= RETRY_DELAYS.length) return false
+  if (!error.response) return true // 网络错误 / 超时（ECONNABORTED）
+  return RETRY_GATEWAY_STATUS.includes(error.response.status)
+}
+
+// 并发多个 GET 同时失败时只提示一次，避免弹窗刷屏
+function showWakingTip() {
+  if (wakingTipShown) return
+  wakingTipShown = true
+  ElMessage.info('后端服务唤醒中，正在自动重试…')
+  setTimeout(() => { wakingTipShown = false }, 30000)
+}
+
 // 登录过期/失效的统一处理：登出（连带清空 GET 缓存）+ 跳登录（携带回跳地址）+ 提示
 function handleExpired() {
   if (redirectingToLogin) return
@@ -104,6 +126,15 @@ request.interceptors.response.use(
   },
 
   (error) => {
+    // 冷启动/瞬时网络故障：幂等 GET 自动退避重试，用户无需手动刷新
+    if (isRetryableGet(error)) {
+      const cfg = error.config
+      const delay = RETRY_DELAYS[cfg._retryCount || 0]
+      cfg._retryCount = (cfg._retryCount || 0) + 1
+      showWakingTip()
+      return new Promise(resolve => setTimeout(resolve, delay)).then(() => request(cfg))
+    }
+
     if (error.response) {
       if (error.response.status === 401) {
         // 并发多个请求同时 401 时由 handleExpired 去重，避免重复弹窗和重复跳转
